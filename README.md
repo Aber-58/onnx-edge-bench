@@ -1,13 +1,11 @@
 # onnx-bench
 
-A small C++ CLI for benchmarking ONNX models against different ONNX Runtime
-execution providers -- CPU, CUDA (desktop), and NNAPI (Android) -- using one
-shared timing/stats harness so results across providers and platforms are
-directly comparable in a single CSV.
+A small C++ command-line tool that measures ONNX models on different ONNX Runtime execution providers: CPU, NNAPI
+(Android) and CUDA (desktop, builds but has never been run on a GPU). All providers use the same warmup and timing
+loop in `src/session.cpp` and write to one CSV.
 
-Every provider runs through the exact same warmup+timed loop in
-`src/session.cpp`; provider selection only changes which execution provider
-gets appended to the ORT session options before that loop runs.
+**Result:** on a Snapdragon 888, NNAPI was slower than the CPU in every configuration it could run. Measurements and
+method: [BENCHMARK.md](BENCHMARK.md).
 
 ## Build (desktop Linux, CPU / CUDA)
 
@@ -28,9 +26,8 @@ the desktop tarball and the Android AAR below).
 
 ## Build (Android arm64-v8a, NNAPI)
 
-**Real device only.** NNAPI acceleration is meaningless on the emulator (no
-NPU/DSP to delegate to) -- everything below assumes a physical arm64 phone
-connected over USB with USB debugging enabled.
+This needs a physical arm64 phone connected over USB with USB debugging enabled. The emulator has no
+accelerator.
 
 ### Toolchain
 
@@ -39,7 +36,7 @@ connected over USB with USB debugging enabled.
   what this was built and tested against.
 - `cmake/android-arm64.toolchain.cmake` wraps the NDK's own
   `build/cmake/android.toolchain.cmake`, pinned to `arm64-v8a`,
-  `ANDROID_PLATFORM=android-27` (NNAPI's minimum -- see caveats below), and
+  `ANDROID_PLATFORM=android-27` (NNAPI's minimum, see "Known limitations"), and
   `ANDROID_STL=c++_shared`.
 
 ```sh
@@ -47,8 +44,7 @@ ANDROID_NDK_HOME=/path/to/android-ndk-r27c ./build_android.sh
 ```
 
 Output in `build-android/`: `onnx-bench`, `libonnxruntime.so`,
-`libc++_shared.so` -- all three need to go on the device (see workflow
-below).
+`libc++_shared.so`. All three go on the device (see workflow below).
 
 ### Where ONNX Runtime comes from
 
@@ -58,7 +54,7 @@ below).
 recognize the extension so it's extracted manually). The AAR ships both
 `jni/arm64-v8a/libonnxruntime.so` **and** a `headers/` directory
 (`onnxruntime_c_api.h`, `onnxruntime_cxx_api.h`, `nnapi_provider_factory.h`,
-...) matched to the exact ORT version -- so no separate header fetch and no
+...) matched to the exact ORT version, so no separate header fetch and no
 building ONNX Runtime from source is needed for native (non-JNI) use. This
 was verified by hand: `unzip -l onnxruntime-android-1.22.0.aar` shows
 `headers/` and `jni/<abi>/` at the archive root.
@@ -107,7 +103,7 @@ python3 scripts/plot_results.py results.csv --out comparison.png
 ```
 
 `onnx-bench` finds `libonnxruntime.so` / `libc++_shared.so` next to itself
-via an embedded `$ORIGIN` runpath -- no `LD_LIBRARY_PATH` needed. (Note: on
+via an embedded `$ORIGIN` runpath, so `LD_LIBRARY_PATH` is not needed. (Note: on
 the Android NDK toolchain, CMake's `BUILD_RPATH`/`INSTALL_RPATH` target
 properties alone did *not* reach the linker in testing; the project passes
 `-Wl,-rpath,$ORIGIN` explicitly via `target_link_options` to guarantee it.)
@@ -122,22 +118,15 @@ properties alone did *not* reach the linker in testing; the project passes
 | `--nnapi-nchw` | `NNAPI_FLAG_USE_NCHW` | requires Android API 29+ |
 | `--nnapi-cpu-disabled` | `NNAPI_FLAG_CPU_DISABLED` | requires API 29+; see caveat below |
 
-### `--verify-provider`: seeing whether it actually ran on the accelerator
+### `--verify-provider`: where did the model run?
 
-`--provider nnapi` silently succeeding tells you nothing -- ORT falls back
-to its own CPU kernels per-node with no error if NNAPI can't take a node.
-`--verify-provider`:
+ONNX Runtime runs a node on its own CPU kernels if NNAPI cannot take it, without an error. `--verify-provider`
+shows this:
 
-1. Runs a **separate, throwaway** diagnostic session (so profiling
-   instrumentation overhead never pollutes the timed benchmark numbers) with
-   `SetLogSeverityLevel(VERBOSE)` and `EnableProfiling` turned on.
-2. Runs one inference, ends profiling, and parses the resulting ORT
-   profiling trace -- each `"cat": "Node"` event carries an
-   `"args": {"provider": ...}` field, which is ORT's supported mechanism for
-   per-node EP assignment (not log-scraping).
-3. Prints a per-provider node-count table to stderr, and if less than 80% of
-   node executions landed on the requested accelerator, prints a loud
-   warning block.
+1. It opens a separate diagnostic session with verbose logging and profiling, so the timed runs are not affected.
+2. It runs one inference and reads the provider of each node from the profiling trace (`"cat": "Node"` events,
+   `"args": {"provider": ...}`).
+3. It prints the node count per provider and a warning if less than 80% ran on the requested accelerator.
 
 Example, verified on-device (Sony Xperia, Snapdragon 888 / SM8350, Android
 13) against `mobilenetv2-12.onnx` with its original **dynamic batch
@@ -154,100 +143,26 @@ dimension**:
 !!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!
 ```
 
-**Root cause, confirmed on the same device**: NNAPI needs fully static
-shapes to compile a model *at session-creation time* -- a symbolic/dynamic
-batch dimension (`["batch_size", 3, 224, 224]`, as shipped in the ONNX Model
-Zoo's `mobilenetv2-12.onnx`) makes NNAPI reject the entire graph before a
-single input is ever run. Freezing the batch dim to a static value (e.g. via
-`onnx`'s Python API, setting `dim_value = 1` on the batch dimension of every
-input/output) fixed it -- the same model then showed:
+NNAPI needs static shapes to compile a model when the session is created. The ONNX Model Zoo's
+`mobilenetv2-12.onnx` has a symbolic batch dimension (`["batch_size", 3, 224, 224]`), so NNAPI rejected the whole
+graph. With the batch dimension set to 1 the same model showed:
 
 ```
 [onnx-bench] Provider assignment (1 node executions):
     NnapiExecutionProvider: 1 (100.0%)
 ```
 
-(NNAPI fuses large chunks of the graph into one compiled subgraph, so "1
-node execution" here means the whole model compiled as a single NNAPI unit
--- not that only one original op ran.)
+NNAPI compiles the graph as one unit, so one node execution here is the whole model.
 
-**If your model has a dynamic batch dimension, freeze it to a static value
-before benchmarking NNAPI.** This is a more common cause of 100% CPU
-fallback than op coverage.
+If your model has a dynamic batch dimension, freeze it before measuring NNAPI (`models/prepare_models.py`).
 
-### `--nnapi-cpu-disabled`: what it actually guards against
+### What `--nnapi-cpu-disabled` does not catch
 
-The flag's name suggests "error out if NNAPI would use CPU" -- the reality,
-**confirmed empirically on-device**, is narrower:
+The flag makes model creation fail for nodes that NNAPI accepted but would run on its internal CPU implementation
+(`nnapi-reference`). It does nothing about nodes that NNAPI never accepted. The dynamic-batch model above ran with
+this flag without an error, at CPU speed, with 0% of its nodes on NNAPI. Use `--verify-provider` as well.
 
-- It fails **NNAPI model creation** for nodes NNAPI *did* accept into its
-  subgraph but that only have a CPU-backed implementation inside NNAPI's own
-  driver stack (its internal `nnapi-reference` software implementation).
-- It does **not** stop ORT's own graph partitioner from silently leaving
-  nodes NNAPI never accepted at all on ORT's `CPUExecutionProvider` -- which
-  is exactly the dynamic-batch-dimension case above. Running that model with
-  `--provider nnapi --nnapi-cpu-disabled` completed with **no error**, at
-  CPU-provider speed, despite 0% of nodes running on NNAPI.
-
-**`--verify-provider` is the only reliable way to catch a fully-silent
-fallback; `--nnapi-cpu-disabled` alone is not sufficient for an honest
-comparison.** Use both together.
-
-### fp32 vs. quantized: five real measurements, not a guess
-
-On the same device, with the batch dimension frozen so NNAPI actually
-accepted the graph, five quantization strategies were tried end to end:
-
-| Model | Provider | Nodes on NNAPI | Mean latency | Throughput | Peak RSS |
-|---|---|---|---|---|---|
-| fp32, static shape | cpu | -- | 184.6 ms | 5.4/s | -- |
-| fp32, static shape | nnapi | 100% (1 fused subgraph) | 419.4 ms | 2.4/s | -- |
-| dynamic-quantized INT8 (`quantize_dynamic`, signed) | cpu | -- | 170.8 ms | 5.9/s | -- |
-| dynamic-quantized INT8 (`quantize_dynamic`, signed) | nnapi | 25% | 551.0 ms | 1.8/s | -- |
-| static QDQ INT8, calibrated, **signed** weights | both | -- | -- | -- | -- |
-| static QDQ INT8, calibrated, **unsigned** weights | cpu | -- | 68.5 ms | 14.6/s | 42.5 MB |
-| static QDQ INT8, calibrated, **unsigned** weights | nnapi | 66.7% | 397.0 ms | 2.5/s | 73.5 MB |
-
-(Throughput/peak-RSS columns left blank for the first two runs -- those
-predate `throughput_infer_per_sec`/`peak_rss_mb` being added to the CSV
-schema. The signed-weight QDQ row has no numbers at all: NNAPI refused to
-**load** that model, see below.)
-
-**NNAPI was slower than CPU in every single configuration**, including the
-textbook-correct one. The path taken, in order:
-
-1. **fp32** -- baseline, NNAPI accepted the whole graph but ran 2.3x slower.
-2. **Dynamic quantization** (`quantize_dynamic`, no calibration data
-   needed) -- the cheap option. Its `DynamicQuantizeLinear`/`*Integer` ops
-   are barely supported by NNAPI, so most of the graph fell back to CPU
-   *and* was 3.2x slower overall.
-3. **Static QDQ quantization with a calibration dataset, signed INT8
-   weights** -- the textbook-correct approach for mobile NPU delegation.
-   NNAPI didn't just fall back on it: it **refused to load the model at
-   all** (`error: The input/initializer of graph doesn't have valid type,
-   name: classifier.1.weight_quantized type: 3`) -- ORT's NNAPI EP does not
-   support signed INT8 weights for that layer. Confirmed the model itself
-   was fine by running it on CPU (worked immediately).
-4. **Static QDQ quantization, unsigned INT8 weights** -- NNAPI's older,
-   more broadly-supported quantization scheme. This finally loaded, and
-   NNAPI genuinely ran 66.7% of the graph -- but was still 5.8x slower than
-   CPU, and used 1.7x the peak memory (73.5 MB vs. 42.5 MB), consistent with
-   running an NNAPI driver stack *and* a CPU fallback partition at once.
-
-This is a real, verified result and the reason the flags/warnings above
-exist: **do not trust an NNAPI number without `--verify-provider` next to
-it.** The bottleneck here is almost certainly the Snapdragon 888's NNAPI
-*driver*, not the quantization approach -- NNAPI acceleration depends
-heavily on the device's driver quality (Qualcomm vs. MediaTek vs. others
-vary widely), which is exactly why there is no substitute for measuring on
-the actual target device instead of trusting a `--provider nnapi` flag at
-face value.
-
-**Document your test device's SoC** by passing `--device-info` -- it's
-recorded in the CSV's `soc`/`os_version` columns per run (read via
-`__system_property_get` on Android, no `getprop` subprocess spawn needed).
-The device used for all numbers above: **Qualcomm SM8350 (Snapdragon 888),
-Android 13 (API 33)**.
+`--device-info` records the chipset and OS version in the CSV columns `soc` and `os_version`.
 
 ## CSV schema
 
@@ -262,7 +177,7 @@ nnapi_flags,provider_report,soc,os_version
 
 `throughput_infer_per_sec` is `batch_size * 1000 / mean_ms`. `peak_rss_mb` is
 the process's resident-set-size high-water-mark (`VmHWM` from
-`/proc/self/status`, read once after the timed loop) -- identical mechanism
+`/proc/self/status`, read once after the timed loop), the same
 on desktop Linux and Android since both are Linux-kernel procfs, no platform
 branching needed. `nnapi_flags` lists which NNAPI flags were set (e.g.
 `fp16,cpu_disabled`), empty for cpu/cuda runs. `provider_report` is only
@@ -281,9 +196,7 @@ cuda orange, nnapi aqua) with stddev error bars. Requires `matplotlib`.
 
 ## Test models
 
-`.onnx` model files aren't committed to this repo (large binaries don't
-belong in git history for a repo this size) -- pull them from the ONNX
-Model Zoo instead:
+The `.onnx` files are not in this repo. Download them from the ONNX Model Zoo:
 
 ```sh
 curl -L -o models/mobilenetv2-12.onnx \
@@ -293,7 +206,7 @@ curl -L -o models/squeezenet1.1-7.onnx \
 ```
 
 MobileNetV2 ships with a dynamic batch dimension, which NNAPI rejects
-outright (see below) -- freeze it to a static value and upgrade the opset
+outright (see above). Freeze it to a static value and upgrade the opset
 (needed for QDQ quantization) with:
 
 ```sh
@@ -302,7 +215,7 @@ python3 models/prepare_models.py
 
 `models/quantize_static_int8.py` and `models/quantize_squeezenet.py`
 reproduce the static QDQ INT8 quantization used in `BENCHMARK.md` (synthetic
-calibration data, unsigned weights -- the scheme that loads under ORT's
+calibration data, unsigned weights: the scheme that loads under ORT's
 Android NNAPI EP; see `BENCHMARK.md` for why signed weights don't).
 
 ## Known limitations
@@ -311,7 +224,7 @@ Android NNAPI EP; see `BENCHMARK.md` for why signed weights don't).
   declared input shapes; dynamic dim 0 (batch) is filled from
   `--batch-size`, other dynamic dims default to 1. Covers the common
   single-dynamic-batch-dim case; models with other dynamic dims will throw.
-  Not meant for correctness/accuracy checks -- purely latency benchmarking.
+  This measures latency only, not accuracy.
 - **16KB page size.** Some newer Android devices ship 16KB kernel pages.
   `onnx-bench` itself is linked with `-Wl,-z,max-page-size=16384` regardless
   of NDK version, but the prebuilt `libonnxruntime.so` pulled from the AAR
@@ -337,7 +250,7 @@ cmake/
 src/
   main.cpp                        # entry point
   cli.h / cli.cpp                 # BenchConfig, argv parsing
-  session.h / session.cpp         # the ONE run loop shared by every provider
+  session.h / session.cpp         # run loop shared by every provider
   stats.h / stats.cpp             # latency stats + CSV append (provider-agnostic)
   device_info.h / device_info.cpp # --device-info: SoC + OS version
 scripts/
