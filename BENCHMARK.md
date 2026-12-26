@@ -1,6 +1,6 @@
-# Does NNAPI speed anything up on this phone?
+# NNAPI and CPU on a Snapdragon 888
 
-No. On a Snapdragon 888 with Android 13, ONNX Runtime's NNAPI provider was slower than its CPU provider in all
+On a Snapdragon 888 with Android 13, ONNX Runtime's NNAPI provider was slower than its CPU provider in all
 five configurations it could run. This file records the measurements and how each result was checked.
 
 ## Setup
@@ -51,7 +51,7 @@ quantization helped as expected: 2.7x for MobileNetV2 (184.6 to 68.5 ms) and 3.7
 5. **Static QDQ INT8, unsigned weights.** The model loaded and 67% / 57% of the nodes ran on NNAPI. It was 3.6x to
    5.8x slower than the CPU and used 1.7x to 2.2x the peak memory.
 
-## What this does and does not show
+## Limits
 
 The result held for two different architectures and every quantization that NNAPI would load. The likely cause is
 the NNAPI driver of this chipset and Android build. That is an assumption: I did not profile the driver, and I

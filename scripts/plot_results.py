@@ -1,14 +1,9 @@
 #!/usr/bin/env python3
-"""Plots onnx-bench's results.csv as a provider-vs-provider bar chart.
+"""Bar chart of mean latency per model and provider from a results CSV.
 
-Usage:
     python3 scripts/plot_results.py results.csv [--out chart.png] [--model NAME]
 
-For each model in the CSV, draws one bar per execution provider (CPU / CUDA /
-NNAPI) showing mean latency with stddev error bars, so a single
-`--provider cpu` then `--provider nnapi` run pair (appended to the same CSV,
-per the README workflow) shows up side by side. If a (model, provider) pair
-has multiple rows (repeated runs), the most recent one is used.
+If a model and provider appear more than once, the last row is used.
 """
 
 import argparse
@@ -21,8 +16,6 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-# Fixed categorical colors (validated colorblind-safe order, slots 1/2/3 of
-# the standard palette) -- assigned by provider identity, never re-cycled.
 PROVIDER_COLORS = {
     "cpu": "#2a78d6",    # blue
     "cuda": "#eb6834",   # orange

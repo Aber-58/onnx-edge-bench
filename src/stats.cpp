@@ -85,7 +85,7 @@ double GetPeakRssMb() {
       return value_kb / 1024.0;
     }
   }
-  return 0.0;  // /proc unavailable or VmHWM missing; leave as 0 rather than guess
+  return 0.0;  // not available
 }
 
 std::string CurrentTimestampIso8601() {

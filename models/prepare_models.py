@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""Freezes the dynamic batch dim and upgrades the opset on the two ONNX Model
-Zoo models used in BENCHMARK.md, producing the inputs that
-quantize_static_int8.py / quantize_squeezenet.py expect.
-
-Run after downloading the source models (see docs/REFERENCE.md, "Test models"
-section for the curl commands):
+"""Sets the batch dimension of both test models to 1 and raises the opset to 13,
+which static quantization needs. Download the models first (docs/REFERENCE.md).
 
     python3 models/prepare_models.py
 """

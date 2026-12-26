@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
-"""One-off script: static QDQ INT8 quantization of mobilenetv2-12-static.onnx.
+"""Static INT8 quantization of MobileNetV2 for BENCHMARK.md.
 
-Not part of the onnx-bench CLI -- this is model-prep tooling used once to
-produce the quantized model referenced in BENCHMARK.md.
-Calibration data is synthetic (random, ImageNet-normalized-range noise)
-since no labeled calibration dataset was set up; sufficient to exercise the
-quantization + NNAPI-acceptance question this script exists to answer, not
-intended to validate classification accuracy of the resulting model.
+Calibrated with random data. That is enough to measure speed, but the accuracy of
+the resulting model is unknown.
 """
 
 import numpy as np
@@ -21,8 +17,7 @@ from onnxruntime.quantization import (
 class SyntheticCalibrationDataReader(CalibrationDataReader):
     def __init__(self, input_name, shape, n_samples=100, seed=0):
         rng = np.random.default_rng(seed)
-        # Roughly ImageNet-normalized range so activation distributions are
-        # in a plausible ballpark for a MobileNetV2-style input.
+        # about the range of ImageNet-normalized images
         self._data = [
             {input_name: rng.normal(0.0, 1.0, size=shape).astype(np.float32)}
             for _ in range(n_samples)
@@ -46,7 +41,7 @@ if __name__ == "__main__":
         reader,
         quant_format=QuantFormat.QDQ,
         activation_type=QuantType.QUInt8,
-        weight_type=QuantType.QUInt8,  # NNAPI's mature quantized path is unsigned end-to-end
+        weight_type=QuantType.QUInt8,  # NNAPI refused to load signed weights
         per_channel=False,
     )
     print(f"wrote {output_model}")
