@@ -293,7 +293,7 @@ std::string SummarizeProviderAssignment(const std::string& profile_path, Provide
           << "' timing is NOT a clean accelerator measurement.\n"
              "!! Common causes: unsupported ops, dynamic shapes, an fp32 "
              "model (try INT8/quantized), or weak device driver support.\n"
-             "!! See README.md for how to get a quantized model.\n"
+             "!! See docs/REFERENCE.md for how to get a quantized model.\n"
              "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n";
     }
   }

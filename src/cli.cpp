@@ -1,5 +1,6 @@
 #include "cli.h"
 
+#include <charconv>
 #include <cstring>
 #include <iostream>
 #include <optional>
@@ -24,6 +25,21 @@ const char* NextValue(int argc, char** argv, int* i, const char* flag,
     return nullptr;
   }
   return argv[++*i];
+}
+
+// Reads the integer after `flag`. The whole argument has to be a number, so
+// "10abc" is an error and not 10.
+bool NextInt(int argc, char** argv, int* i, const char* flag, int* out,
+             std::string* error) {
+  const char* value = NextValue(argc, argv, i, flag, error);
+  if (!value) return false;
+  const char* end = value + std::strlen(value);
+  auto [ptr, ec] = std::from_chars(value, end, *out);
+  if (ec != std::errc() || ptr != end) {
+    *error = std::string("invalid number for ") + flag + ": " + value;
+    return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -63,7 +79,7 @@ void PrintUsage(const char* program_name) {
       "                          can only run via its internal CPU reference impl.\n"
       "                          Does NOT stop ORT from silently keeping nodes NNAPI\n"
       "                          never accepted on CPUExecutionProvider -- use\n"
-      "                          --verify-provider for that (see README).\n"
+      "                          --verify-provider for that (see docs/ANDROID.md).\n"
       "\n"
       "Diagnostics:\n"
       "  --verify-provider       Enable VERBOSE ORT logging + a per-node EP\n"
@@ -94,21 +110,13 @@ bool ParseArgs(int argc, char** argv, BenchConfig* config, std::string* error) {
       }
       config->provider = *p;
     } else if (arg == "--iterations") {
-      const char* v = NextValue(argc, argv, &i, "--iterations", error);
-      if (!v) return false;
-      config->iterations = std::atoi(v);
+      if (!NextInt(argc, argv, &i, "--iterations", &config->iterations, error)) return false;
     } else if (arg == "--warmup") {
-      const char* v = NextValue(argc, argv, &i, "--warmup", error);
-      if (!v) return false;
-      config->warmup = std::atoi(v);
+      if (!NextInt(argc, argv, &i, "--warmup", &config->warmup, error)) return false;
     } else if (arg == "--threads") {
-      const char* v = NextValue(argc, argv, &i, "--threads", error);
-      if (!v) return false;
-      config->threads = std::atoi(v);
+      if (!NextInt(argc, argv, &i, "--threads", &config->threads, error)) return false;
     } else if (arg == "--batch-size") {
-      const char* v = NextValue(argc, argv, &i, "--batch-size", error);
-      if (!v) return false;
-      config->batch_size = std::atoi(v);
+      if (!NextInt(argc, argv, &i, "--batch-size", &config->batch_size, error)) return false;
     } else if (arg == "--csv") {
       const char* v = NextValue(argc, argv, &i, "--csv", error);
       if (!v) return false;

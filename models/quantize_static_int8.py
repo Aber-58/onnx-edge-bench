@@ -2,7 +2,7 @@
 """One-off script: static QDQ INT8 quantization of mobilenetv2-12-static.onnx.
 
 Not part of the onnx-bench CLI -- this is model-prep tooling used once to
-produce the quantized model referenced in the README/benchmark writeup.
+produce the quantized model referenced in BENCHMARK.md.
 Calibration data is synthetic (random, ImageNet-normalized-range noise)
 since no labeled calibration dataset was set up; sufficient to exercise the
 quantization + NNAPI-acceptance question this script exists to answer, not

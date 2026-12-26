@@ -79,3 +79,13 @@ set_target_properties(onnx-bench PROPERTIES
   INSTALL_RPATH "$ORIGIN"
 )
 target_link_options(onnx-bench PRIVATE "-Wl,-rpath,\$ORIGIN")
+
+include(CTest)
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+  add_executable(unit_tests tests/unit_tests.cpp src/cli.cpp src/stats.cpp)
+  target_include_directories(unit_tests PRIVATE src)
+  add_test(NAME unit_tests COMMAND unit_tests)
+  add_test(NAME cli_end_to_end
+    COMMAND bash "${CMAKE_SOURCE_DIR}/tests/cli_test.sh"
+            "$<TARGET_FILE:onnx-bench>" "${CMAKE_SOURCE_DIR}/tests/tiny.onnx")
+endif()

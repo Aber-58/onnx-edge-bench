@@ -1,0 +1,3 @@
+timestamp,provider,model,iterations,warmup,batch_size,threads,mean_ms,median_ms,stddev_ms,min_ms,max_ms,p90_ms,p95_ms,p99_ms,nnapi_flags,provider_report,soc,os_version
+2026-07-25T07:43:35Z,cpu,mobilenetv2-12.onnx,20,5,1,1,188.642,188.464,1.36692,186.528,191.714,190.757,191.033,191.578,,,QTI SM8350,Android 13 (API 33)
+2026-07-25T07:44:01Z,nnapi,mobilenetv2-12.onnx,20,5,1,1,183.188,182.512,2.18172,180.915,190.608,185.386,185.861,189.658,,CPUExecutionProvider=59,QTI SM8350,Android 13 (API 33)
