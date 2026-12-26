@@ -1,0 +1,4 @@
+timestamp,provider,model,iterations,warmup,batch_size,threads,mean_ms,median_ms,stddev_ms,min_ms,max_ms,p90_ms,p95_ms,p99_ms,nnapi_flags,provider_report,soc,os_version
+2026-07-25T07:46:22Z,nnapi,mobilenetv2-12-static.onnx,20,5,1,1,419.463,418.473,3.20476,415.62,426.225,423.69,425.27,426.034,,NnapiExecutionProvider=1,,
+2026-07-25T07:46:47Z,nnapi,mobilenetv2-12-static.onnx,20,5,1,1,419.401,419.25,3.02363,413.64,426.674,423.131,423.837,426.106,fp16,NnapiExecutionProvider=1,,
+2026-07-25T07:46:52Z,cpu,mobilenetv2-12-static.onnx,20,5,1,1,184.591,184.588,1.21913,182.629,186.689,186.387,186.506,186.653,,,,

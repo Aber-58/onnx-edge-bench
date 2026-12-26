@@ -3,7 +3,7 @@
 Zoo models used in BENCHMARK.md, producing the inputs that
 quantize_static_int8.py / quantize_squeezenet.py expect.
 
-Run after downloading the source models (see README.md's "Test models"
+Run after downloading the source models (see docs/REFERENCE.md, "Test models"
 section for the curl commands):
 
     python3 models/prepare_models.py

@@ -8,8 +8,9 @@ five configurations it could run. This file records the measurements and how eac
 - **Tool:** `onnx-bench` (this repo), cross-compiled for Android arm64-v8a and run through `adb shell`.
 - **Device:** Sony Xperia (Qualcomm SM8350 / Snapdragon 888), Android 13 (API 33).
 - **ONNX Runtime:** 1.22.0, official `onnxruntime-android` AAR.
-- **Method:** 5 warmup iterations discarded, 20 timed iterations per run, synthetic inputs, the same loop for both
-  providers.
+- **Method:** 5 warmup iterations discarded, 20 timed iterations per run, synthetic inputs, one CPU thread (the
+  default), the same loop for both providers.
+- **Raw data:** [`results/`](results/) has the CSV files for rows 1 to 4. The raw files for rows 6 to 11 are lost.
 - **Provider check:** `--verify-provider` on every NNAPI run. ONNX Runtime silently runs a node on the CPU when a
   provider cannot take it, so a run with `--provider nnapi` can finish without using NNAPI at all. The check reads
   the provider of each node from ONNX Runtime's profiling trace.
@@ -56,9 +57,13 @@ The result held for two different architectures and every quantization that NNAP
 the NNAPI driver of this chipset and Android build. That is an assumption: I did not profile the driver, and I
 measured one device only. Results on other phones can differ, so measure on the device you ship to.
 
+I also did not control which CPU cores ran the benchmark or record clock speed and temperature. The Snapdragon 888 has
+fast and slow cores, so the absolute CPU times may be better on a fast core. That would make NNAPI look worse, not
+better.
+
 ## Reproducing this
 
-Models (not in this repo, see "Test models" in `README.md`):
+Models (not in this repo, see [docs/REFERENCE.md](docs/REFERENCE.md)):
 
 - MobileNetV2: [`mobilenetv2-12.onnx`](https://github.com/onnx/models/raw/main/validated/vision/classification/mobilenet/model/mobilenetv2-12.onnx)
 - SqueezeNet 1.1: [`squeezenet1.1-7.onnx`](https://github.com/onnx/models/raw/main/validated/vision/classification/squeezenet/model/squeezenet1.1-7.onnx)
@@ -68,7 +73,7 @@ Models (not in this repo, see "Test models" in `README.md`):
 
 ```sh
 ANDROID_NDK_HOME=/path/to/android-ndk-r27c ./build_android.sh
-# push binary + libs + a static-shape model, see the adb workflow in README.md
+# push binary + libs + a static-shape model, see docs/ANDROID.md
 ./onnx-bench --model your-model.onnx --provider cpu    --csv results.csv --device-info
 ./onnx-bench --model your-model.onnx --provider nnapi  --csv results.csv --device-info --verify-provider
 python3 scripts/plot_results.py results.csv

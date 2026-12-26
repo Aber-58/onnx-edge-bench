@@ -2,6 +2,6 @@ build/
 build-android/
 models/*.onnx
 device_results/
-results*.csv
-*.png
+/results*.csv
+/*.png
 __pycache__/
