@@ -1,10 +1,6 @@
 #!/usr/bin/env python3
-"""One-off script: static QDQ INT8 quantization of squeezenet1.1-13.onnx.
-
-Same approach as quantize_static_int8.py (unsigned QUInt8 weights, the
-scheme confirmed to load under ORT's Android NNAPI EP), applied to a second
-model architecture to check whether the NNAPI-vs-CPU finding is
-MobileNetV2-specific or systemic to this device's NNAPI driver.
+"""Static INT8 quantization of squeezenet1.1-13.onnx, same settings as for
+MobileNetV2. A second architecture to see whether NNAPI is slow only for one model.
 """
 
 import numpy as np

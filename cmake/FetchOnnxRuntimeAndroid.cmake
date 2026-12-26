@@ -1,25 +1,9 @@
-# Provides ONNX Runtime for the Android build as the imported target
-# `onnxruntime::onnxruntime` (same name FetchOnnxRuntimeDesktop.cmake uses),
-# sourced from the official onnxruntime-android AAR on Maven Central. The
-# AAR ships both jni/<abi>/libonnxruntime.so *and* a headers/ directory with
-# the C/C++ API + nnapi_provider_factory.h, matched to the exact ORT
-# version -- so no separate header fetch and no building ORT from source is
-# needed for native (non-JNI) use.
-#
-# Primary path: FetchContent downloads and unzips the AAR automatically.
-# Manual fallback (for when Maven Central isn't reachable from the build
-# machine): download the AAR yourself and point CMake at the extracted
-# directory, skipping FetchContent entirely:
-#
-#   curl -L -o onnxruntime-android.aar \
-#     https://repo1.maven.org/maven2/com/microsoft/onnxruntime/onnxruntime-android/${ONNXRUNTIME_ANDROID_VERSION}/onnxruntime-android-${ONNXRUNTIME_ANDROID_VERSION}.aar
-#   mkdir -p /tmp/ort-android-aar && cd /tmp/ort-android-aar && unzip ../onnxruntime-android.aar
-#   cmake ... -DONNXRUNTIME_ANDROID_AAR_DIR=/tmp/ort-android-aar
+# Defines onnxruntime::onnxruntime from the official Android package (AAR) on Maven
+# Central. It contains the library and the headers. To use a package that was
+# downloaded by hand, set ONNXRUNTIME_ANDROID_AAR_DIR (see docs/ANDROID.md).
 
 set(ONNXRUNTIME_ANDROID_AAR_DIR "" CACHE PATH
-    "Path to a manually extracted onnxruntime-android AAR (headers/ + jni/). \
-Skips the Maven FetchContent download when set -- use this if Maven Central \
-is unreachable from the build environment.")
+    "Path to a manually extracted onnxruntime-android AAR (headers/ + jni/)")
 
 if(ONNXRUNTIME_ANDROID_AAR_DIR)
   message(STATUS "onnx-bench: using manually provided ONNX Runtime Android AAR at ${ONNXRUNTIME_ANDROID_AAR_DIR}")
@@ -39,8 +23,7 @@ else()
   )
   FetchContent_MakeAvailable(onnxruntime_android_aar)
 
-  # CMake's FetchContent auto-extraction doesn't recognize the .aar
-  # extension (it's a plain zip); extract it ourselves.
+  # FetchContent does not recognize .aar as a zip file.
   set(_aar_file "${onnxruntime_android_aar_SOURCE_DIR}/onnxruntime-android-${ONNXRUNTIME_ANDROID_VERSION}.aar")
   set(_onnxruntime_android_root "${CMAKE_BINARY_DIR}/onnxruntime-android-extracted")
 
@@ -55,14 +38,14 @@ if(NOT EXISTS "${_onnxruntime_android_root}/headers/onnxruntime_c_api.h")
     "onnx-bench: expected ONNX Runtime Android headers at "
     "${_onnxruntime_android_root}/headers/onnxruntime_c_api.h but they're "
     "missing. If you set ONNXRUNTIME_ANDROID_AAR_DIR manually, double check "
-    "it points at the *extracted* AAR (it must contain headers/ and jni/ "
+    "it points at the extracted AAR (it must contain headers/ and jni/ "
     "subdirectories), not the .aar file itself.")
 endif()
 
 set(_onnxruntime_android_lib "${_onnxruntime_android_root}/jni/${ANDROID_ABI}/libonnxruntime.so")
 if(NOT EXISTS "${_onnxruntime_android_lib}")
   message(FATAL_ERROR
-    "onnx-bench: expected ${_onnxruntime_android_lib} but it's missing -- "
+    "onnx-bench: expected ${_onnxruntime_android_lib} but it's missing, "
     "this AAR may not ship a slice for ABI '${ANDROID_ABI}'.")
 endif()
 

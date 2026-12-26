@@ -1,8 +1,4 @@
-# Fetches a prebuilt ONNX Runtime Linux x64 package (CPU or CUDA variant)
-# from the official GitHub releases and exposes it as the imported target
-# `onnxruntime::onnxruntime`, matching the target name/shape produced by
-# FetchOnnxRuntimeAndroid.cmake so src/ code never needs to care which one
-# ran.
+# Defines onnxruntime::onnxruntime from the official Linux x64 release.
 
 include(FetchContent)
 
@@ -24,9 +20,6 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(onnxruntime_desktop_pkg)
 
-# The tarball's single top-level onnxruntime-linux-x64-<ver>/ directory is
-# hoisted away by FetchContent's extraction, so include/ and lib/ land
-# directly in the source dir.
 set(_onnxruntime_root "${onnxruntime_desktop_pkg_SOURCE_DIR}")
 
 add_library(onnxruntime::onnxruntime SHARED IMPORTED GLOBAL)
@@ -35,8 +28,7 @@ set_target_properties(onnxruntime::onnxruntime PROPERTIES
   INTERFACE_INCLUDE_DIRECTORIES "${_onnxruntime_root}/include"
 )
 
-# Runtime needs to find libonnxruntime.so next to the binary or via
-# LD_LIBRARY_PATH; copy it into the build output directory for convenience.
+# The binary looks for the library in its own folder.
 add_custom_command(
   OUTPUT "${CMAKE_BINARY_DIR}/libonnxruntime.so"
   COMMAND ${CMAKE_COMMAND} -E copy

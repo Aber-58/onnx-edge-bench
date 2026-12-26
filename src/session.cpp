@@ -25,9 +25,8 @@ namespace {
 
 constexpr double kFallbackWarningThreshold = 0.80;
 
-// Bound input tensors plus the buffers backing them. Ort::Value only wraps
-// pointers into these buffers, so they must outlive every Session::Run call
-// that uses the bound values.
+// Ort::Value only points into these buffers, so they have to live as long as
+// the values.
 struct OwnedInput {
   std::vector<float> f32;
   std::vector<int64_t> i64;
@@ -39,7 +38,7 @@ struct BoundInputs {
   std::vector<Ort::AllocatedStringPtr> name_holders;
   std::vector<const char*> names;
   std::vector<Ort::Value> values;
-  std::vector<OwnedInput> owned;  // parallel to `values`, keeps data alive
+  std::vector<OwnedInput> owned;
 };
 
 struct BoundOutputNames {
@@ -63,10 +62,8 @@ int64_t ShapeElementCount(const std::vector<int64_t>& shape) {
   return count;
 }
 
-// Generates random inputs matching the model's declared input shapes/types.
-// Dynamic dim 0 (batch) is filled from `batch_size`; other dynamic dims
-// default to 1 -- covers the common single-dynamic-batch-dim benchmarking
-// case. Models with other dynamic dims or exotic element types will throw.
+// Random inputs in the shapes and types the model declares. A dynamic first
+// dimension becomes `batch_size`, any other dynamic dimension becomes 1.
 BoundInputs GenerateInputs(Ort::Session& session, int batch_size) {
   Ort::AllocatorWithDefaultOptions allocator;
   Ort::MemoryInfo memory_info = Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault);
@@ -155,15 +152,14 @@ const char* ExecutionProviderName(Provider provider) {
   return "";
 }
 
-// Appends the execution provider requested by `cfg` to `options`. Shared by
-// the benchmarked session and the (separate) --verify-provider diagnostic
-// session, so both always see identical provider configuration.
+// Used for the timed session and for the --verify-provider session. Returns
+// the NNAPI flags that were set, for the CSV.
 std::string ConfigureExecutionProvider(const BenchConfig& cfg, Ort::SessionOptions* options) {
   std::string nnapi_flags_desc;
 
   switch (cfg.provider) {
     case Provider::kCpu:
-      break;  // CPU EP is implicitly available; nothing to append.
+      break;  // always available
 
     case Provider::kCuda: {
 #ifdef ONNX_BENCH_HAVE_CUDA
@@ -197,13 +193,9 @@ std::string ConfigureExecutionProvider(const BenchConfig& cfg, Ort::SessionOptio
         if (i) nnapi_flags_desc += ',';
         nnapi_flags_desc += set_flags[i];
       }
-      // NNAPI_FLAG_CPU_DISABLED only fails session creation for nodes NNAPI
-      // itself accepted but can only run via its internal CPU reference
-      // implementation. It does NOT stop ORT's partitioner from silently
-      // leaving nodes NNAPI never accepted on CPUExecutionProvider -- that
-      // case is only caught by --verify-provider's node-assignment report,
-      // confirmed empirically on-device (a model with 0 NNAPI-assigned nodes
-      // runs to completion under --nnapi-cpu-disabled with no error at all).
+      // CPU_DISABLED does not cover nodes that NNAPI never accepted. ONNX
+      // Runtime still runs those on the CPU without an error, which only
+      // --verify-provider shows.
       Ort::ThrowOnError(OrtSessionOptionsAppendExecutionProvider_Nnapi(*options, flags));
 #else
       throw std::runtime_error(
@@ -217,11 +209,8 @@ std::string ConfigureExecutionProvider(const BenchConfig& cfg, Ort::SessionOptio
   return nnapi_flags_desc;
 }
 
-// Parses the ORT profiling trace to report how many node executions landed
-// on each execution provider, prints a human-readable breakdown to stderr,
-// and prints a loud warning if too much of the model fell back to CPU. This
-// is what lets --verify-provider answer "did it actually run on the
-// accelerator" instead of taking ORT's word for it silently.
+// Counts the node executions per provider in the profiling trace and warns if
+// too few ran on the requested one.
 std::string SummarizeProviderAssignment(const std::string& profile_path, Provider provider) {
   std::ifstream in(profile_path);
   if (!in) {
@@ -282,32 +271,21 @@ std::string SummarizeProviderAssignment(const std::string& profile_path, Provide
     double target_fraction = static_cast<double>(target_count) / total_nodes;
 
     if (target_fraction < kFallbackWarningThreshold) {
-      std::cerr
-          << "\n"
-             "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n"
-             "!! WARNING: only "
-          << std::fixed << std::setprecision(1) << (target_fraction * 100.0)
-          << "% of node executions ran on " << target_ep << ".\n"
-          << "!! The rest fell back to CPU -- this '--provider "
-          << ToString(provider)
-          << "' timing is NOT a clean accelerator measurement.\n"
-             "!! Common causes: unsupported ops, dynamic shapes, an fp32 "
-             "model (try INT8/quantized), or weak device driver support.\n"
-             "!! See docs/REFERENCE.md for how to get a quantized model.\n"
-             "!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!\n";
+      std::cerr << "[onnx-bench] WARNING: only " << std::fixed
+                << std::setprecision(1) << (target_fraction * 100.0)
+                << "% of node executions ran on " << target_ep
+                << ", the rest ran on the CPU. Common causes are dynamic "
+                   "shapes and unsupported operators.\n";
     }
   }
 
   return report.str();
 }
 
-// Builds a dedicated, throwaway session with profiling enabled purely to
-// inspect per-node EP assignment. Kept separate from the benchmarked
-// session so profiling instrumentation overhead never pollutes the timed
-// latencies reported for a normal run.
+// Runs the model once in its own session, so that profiling does not slow
+// down the timed runs.
 std::string VerifyProviderAssignment(Ort::Env& env, const BenchConfig& cfg) {
   Ort::SessionOptions diag_options;
-  diag_options.SetLogSeverityLevel(ORT_LOGGING_LEVEL_VERBOSE);
   ConfigureExecutionProvider(cfg, &diag_options);
   diag_options.EnableProfiling("onnx_bench_profile");
 
@@ -330,8 +308,7 @@ std::string VerifyProviderAssignment(Ort::Env& env, const BenchConfig& cfg) {
 }  // namespace
 
 void RunBenchmark(const BenchConfig& cfg) {
-  Ort::Env env(cfg.verify_provider ? ORT_LOGGING_LEVEL_VERBOSE : ORT_LOGGING_LEVEL_WARNING,
-               "onnx-bench");
+  Ort::Env env(ORT_LOGGING_LEVEL_WARNING, "onnx-bench");
 
   std::string provider_report;
   if (cfg.verify_provider) {

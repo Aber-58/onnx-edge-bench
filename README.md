@@ -24,7 +24,7 @@ Linux x86-64 with CMake 3.19 or newer and a C++17 compiler. CMake downloads ONNX
 ./build.sh
 curl -L -o squeezenet.onnx \
   https://github.com/onnx/models/raw/main/validated/vision/classification/squeezenet/model/squeezenet1.1-7.onnx
-./build/onnx-bench --model squeezenet.onnx --iterations 100 --verify-provider 2>&1 | grep -A2 -e "Provider assignment" -e mean_ms
+./build/onnx-bench --model squeezenet.onnx --iterations 100 --verify-provider
 ```
 
 `./build/onnx-bench --help` lists all options. For a phone, see [docs/ANDROID.md](docs/ANDROID.md).
