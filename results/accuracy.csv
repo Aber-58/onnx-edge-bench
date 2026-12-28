@@ -1,0 +1,4 @@
+model,quantization,calibration,top1_percent,agreement_with_fp32_percent
+MobileNetV2,FP32,,79.0,100.0
+MobileNetV2,static INT8,100 random tensors,13.6,14.6
+MobileNetV2,static INT8,100 training images,76.5,88.6

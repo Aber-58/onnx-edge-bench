@@ -3,6 +3,8 @@
 `summary.csv` holds the latencies from the table in [BENCHMARK.md](../BENCHMARK.md). `scripts/plot_summary.py` draws
 the chart in the main README from it.
 
+`accuracy.csv` holds the output of `models/eval_accuracy_imagenette.py` from 26 December 2026, measured on a PC.
+
 The other files are the unedited CSV output of the phone runs from 25 July 2026:
 
 | File | Rows in the table |

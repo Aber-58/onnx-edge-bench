@@ -10,11 +10,26 @@ did not. The CPU was faster in all five configurations that NNAPI could load:
 ![Mean latency on CPU and NNAPI for five model configurations](docs/cpu_vs_nnapi.png)
 
 - Static INT8 quantization was the change that helped: MobileNetV2 went from 184.6 to 68.5 ms on the CPU.
+  That INT8 model was fast but nearly useless, because I had calibrated it with random data (see below).
 - NNAPI can fail silently. ONNX Runtime ran the original MobileNetV2 entirely on the CPU although NNAPI was requested,
   without an error. `--verify-provider` detects this.
 
-This is one phone, with random inputs and one CPU thread. Accuracy was not measured. Method, all runs and open
-questions are in [BENCHMARK.md](BENCHMARK.md).
+This is one phone, with random inputs and one CPU thread. Method, all runs and open questions are in
+[BENCHMARK.md](BENCHMARK.md).
+
+## Calibration mistake
+
+I first quantized MobileNetV2 with random calibration data and only measured speed. When I checked the accuracy later,
+on a PC with the 3,925 validation images of [Imagenette](https://github.com/fastai/imagenette), most of it was gone:
+
+| MobileNetV2 | Top-1 accuracy |
+|---|---|
+| FP32 | 79.0% |
+| Static INT8, calibrated with random data | 13.6% |
+| Static INT8, calibrated with 100 training images | 76.5% |
+
+I have not timed the INT8 model with image calibration on the phone yet. The script is
+[`models/eval_accuracy_imagenette.py`](models/eval_accuracy_imagenette.py).
 
 ## Try it
 

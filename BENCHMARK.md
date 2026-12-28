@@ -36,7 +36,21 @@ Peak RSS is missing in rows 1 to 4 because the column was added to the CSV later
 
 NNAPI came closest with fp32 SqueezeNet, where it ran the whole graph and was 13% slower. On the CPU, static
 quantization helped as expected: 2.7x for MobileNetV2 (184.6 to 68.5 ms) and 3.7x for SqueezeNet (152.5 to
-40.7 ms).
+40.7 ms). Both INT8 models were calibrated with random data, so read these as speed results only.
+
+## Accuracy
+
+Measured on 26 December 2026 on an x86 PC with ONNX Runtime 1.32.0, on the 3,925 validation images of Imagenette (10
+ImageNet classes; the model still chooses among all 1,000). Raw numbers: [`results/accuracy.csv`](results/accuracy.csv).
+
+| MobileNetV2 | Calibration | Top-1 | Same prediction as FP32 |
+|---|---|---|---|
+| FP32 | -- | 79.0% | 100% |
+| static QDQ INT8, unsigned | 100 random tensors | 13.6% | 14.6% |
+| static QDQ INT8, unsigned | 100 training images | 76.5% | 88.6% |
+
+The random calibration uses the same settings as the model in rows 6 and 7. The INT8 model with image calibration was
+not timed on the phone, and the accuracy of the SqueezeNet models was not measured.
 
 ## Steps
 
@@ -70,6 +84,7 @@ Models (not in this repo, see [docs/REFERENCE.md](docs/REFERENCE.md)):
 
 `models/prepare_models.py` freezes the batch dimension. `models/quantize_static_int8.py` and
 `models/quantize_squeezenet.py` create the static INT8 models (synthetic calibration data, unsigned weights).
+`models/eval_accuracy_imagenette.py` measures the accuracy.
 
 ```sh
 ANDROID_NDK_HOME=/path/to/android-ndk-r27c ./build_android.sh

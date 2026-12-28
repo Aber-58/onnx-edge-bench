@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Static INT8 quantization of MobileNetV2 for BENCHMARK.md.
 
-Calibrated with random data. That is enough to measure speed, but the accuracy of
-the resulting model is unknown.
+Calibrated with random data. That is enough to measure speed, but the resulting model
+reaches only 13.6% top-1 (eval_accuracy_imagenette.py). Use real images for a usable model.
 """
 
 import numpy as np
